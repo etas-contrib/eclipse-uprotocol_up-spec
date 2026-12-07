@@ -48,7 +48,7 @@ xref:./README.adoc#utransport[Transport layer (uP-L1)] specifies how xref:../bas
 
 Mapping of uTransport APIs to SOME/IP specific library *APIs* shall not be covered in this document given there are multiple open source libraries available for SOME/IP.
 
-Although some limitations of the https://github.com/COVESAE/vsomeip[vsomeip] library are mentioned below as *NOTES*.
+Although some limitations of the https://github.com/COVESA/vsomeip[vsomeip] library are mentioned below as *NOTES*.
 
 === UUris
 
@@ -85,7 +85,7 @@ NOTE: *vsomeip* hides IP endpoint information and uses `ServiceID`/`InstanceID` 
 NOTES::
 * `ServiceID` and `MethodID` are defined in *SOME/IP Header format*, {autosar-someip}[PRS_SOMEIP_00030].
 * `EventID` is an alias for `MethodID`, but used for events. {autosar-someip}[PRS_SOMEIP_00245]
-* `InstanceID` is defined in *SOME/IP-SD Service Entry Type*, {autosar-someip}[PRS_SOMEIPSD_00268].
+* `InstanceID` is defined in *SOME/IP-SD Service Entry Type*, {autosar-someip-sd}[PRS_SOMEIPSD_00268].
 * `InstanceID` is not present in *SOME/IP Header*, but is needed for _Service Discovery_ and events and *MUST* be provided for SOME/IP libraries (e.g. `vsomeip`). {autosar-someip}[PRS_SOMEIP_00162]
 * Additional mappings *MAY* be required by the underlying SOME/IP library, e.g. Service Major/Minor version. Such values *MAY* be pre-configured
 
@@ -165,7 +165,7 @@ Further details of the usage of IDs for the various message types is described <
 | Publish | NOTIFICATION | Publish SOME/IP Events.
 | Notification | - | The SOME/IP `REQUEST_NO_RETURN` match seems to be the closest match regarding message exchange pattern, but is not compatible with the unsolicited nature of uProtocol Notifications.
 | RpcRequest | REQUEST | RPC Request
-| RpcResponse | RESPONSE or EXCEPTION | A successful outcome is mapped to RESPONSE, erroneous outcome is mapped to EXCEPTION.
+| RpcResponse | RESPONSE or ERROR | A successful outcome is mapped to _RESPONSE_, erroneous outcome is mapped to _ERROR_, if additional error information is available.
 |===
 
 * When receiving *uProtocol* initiated requests:
@@ -262,7 +262,7 @@ NOTES::
 
 ==== Communication Status
 
-Incoming SOME/IP _RESPONSE_ and _EXCEPTION_ messages are mapped to uProtocol RPC Response messages. The _Return Code_ of these messages indicates the outcome of the RPC and *MUST* be translated to a corresponding _commstatus_ in the uProtocol xref:../basics/uattributes.adoc#response-attributes[RPC Response message] as defined below:
+_Incoming_ SOME/IP _RESPONSE_ and _ERROR_ messages are mapped to uProtocol RPC Response messages. The _Return Code_ of these messages indicates the outcome of the RPC and *MUST* be translated to a corresponding _commstatus_ in the uProtocol xref:../basics/uattributes.adoc#response-attributes[RPC Response message] as defined below:
 
 .Return Code Mapping
 [cols="2,2", width="75%",options="header,autowidth"]
@@ -302,106 +302,43 @@ Incoming SOME/IP _RESPONSE_ and _EXCEPTION_ messages are mapped to uProtocol RPC
 
 |===
 
-Outgoing uProtocol RPC Response messages are mapped to either a SOME/IP _RESPONSE_ or _EXCEPTION_ message. The _commstatus_ of the uProtocol xref:../basics/uattributes.adoc#response-attributes[RPC Response message] indicates the outcome of the RPC and *MUST* be translated to the corresponding _Message Type_ and _Return Code_ of the sent SOME/IP messages as defined below:
+_Outgoing_ uProtocol RPC Response messages are mapped to either a SOME/IP _RESPONSE_ or _ERROR_ message. The _commstatus_ of the uProtocol xref:../basics/uattributes.adoc#response-attributes[RPC Response message] indicates the outcome of the RPC and *MUST* be translated to the corresponding _Return Code_ of the sent SOME/IP messages as defined below:
 
-.UCode to SOME/IP Error Code Mapping
-[cols="2m,2m,1m", width="90%",options="header,autowidth"]
+.UCode to SOME/IP Return Code Mapping
+[cols="2m,1m", width="90%",options="header,autowidth"]
 |===
-| commstatus | SOME/IP Message Type | SOME/IP Return Code
+| commstatus | SOME/IP Return Code
 
-| UCode.Ok | 0x80 (_RESPONSE_) | 0x00 (_E_OK_)
-| UCode.Cancelled | 0x81 (_EXCEPTION_) | 0x21
-| UCode.Unknown | 0x81 (_EXCEPTION_) | 0x22
-| UCode.InvalidArgument | 0x81 (_EXCEPTION_) | 0x23
-| UCode.DeadlineExceeded | 0x81 (_EXCEPTION_) | 0x24
-| UCode.NotFound | 0x81 (_EXCEPTION_) | 0x25
-| UCode.AlreadyExists | 0x81 (_EXCEPTION_) | 0x26
-| UCode.PermissionDenied | 0x81 (_EXCEPTION_) | 0x27
-| UCode.ResourceExhausted | 0x81 (_EXCEPTION_) | 0x28
-| UCode.FailedPrecondition | 0x81 (_EXCEPTION_) | 0x29
-| UCode.Aborted | 0x81 (_EXCEPTION_) | 0x2a
-| UCode.OutOfRange | 0x81 (_EXCEPTION_) | 0x2b
-| UCode.Unimplemented | 0x81 (_EXCEPTION_) | 0x2c
-| UCode.Internal | 0x81 (_EXCEPTION_) | 0x2d
-| UCode.Unavailable | 0x81 (_EXCEPTION_) | 0x2e
-| UCode.DataLoss | 0x81 (_EXCEPTION_) | 0x2f
-| UCode.Unauthenticated | 0x81 (_EXCEPTION_) | 0x30
-|===
-
-NOTE: Mapping UCodes to Return Codes in the `0x21` - `0x30` range allows uProtocol application level errors to be used in SOME/IP service contracts. If a client does not recognize a specific Return Code, it can still simply handle these errors generically as _E_NOT_OK_. A service sending a SOME/IP _EXCEPTION_ message may also include error details in the payload as suggested by the {autosar-someip}[AUTOSAR SOME/IP Specification, Section 4.2.6.2].
-
-== Application Layer Translation
-
-Application (or message payload) translation is the process of converting *SOME/IP-SD* subscription and discovery messages, to/from *uDiscovery* and *uSubscription* Messages.
-
-=== uSubscription
-
-The following section will elaborate only on the translation of *uSubscription* messages to/from *SOME/IP-SD* messages. Subscription state (persistent or not) is handled in the *uSubscription* services and not at the transport layer or this component.
-
-The following section we will elaborate on how Eventgroup Entry types are mapped to xref:../up-l3/usubscription/v4/README.adoc[*uSubscription*] messages for the subscribe
-and unsubscribe flows per {autosar-someip}[PRS_SOMEIPSD_00385].
-
-==== Common Fields
-
-<<common-field-mappings>> table below illustrates the common *SOME/IP-SD* EventGroup Entry fields that are present in for all *SOME/IP-SD* Eventgroup entry types (`SubscribeEventgroup`, `SubscribeEventGroupAck`, `SubscribeEventgroupNack`, `StopSubscribeEventGroup`).
-
-These fields are then mapped to uProtocol `UUri` attributes used in uProtocol `UMessage` for performing subscription operations.
-
-.Common Field Mappings
-[[common-field-mappings]]
-[cols="1m,2a", options="header,autowidth"]
-|===
-| Eventgroup Entry Field | UUri
-
-| ServiceID | Set `ue_type_id` to `ServiceID`
-
-| InstanceID a| Set `ue_instance_id` to `InstanceID`.
-
-| Major Version a| `ue_version_major`
-
-| EventGroupID / EventID | `resource_id`
-
-NOTE: `1:1` mapping between `EventGroupID` and `EventID` is assumed. +
-This may require specific ECU Firmware.
-
-
+| UCode.Ok | 0x00 (_E_OK_)
+| UCode.Cancelled | 0x21
+| UCode.Unknown | 0x22
+| UCode.InvalidArgument | 0x23
+| UCode.DeadlineExceeded | 0x24
+| UCode.NotFound | 0x25
+| UCode.AlreadyExists | 0x26
+| UCode.PermissionDenied | 0x27
+| UCode.ResourceExhausted | 0x28
+| UCode.FailedPrecondition | 0x29
+| UCode.Aborted | 0x2a
+| UCode.OutOfRange | 0x2b
+| UCode.Unimplemented | 0x2c
+| UCode.Internal | 0x2d
+| UCode.Unavailable | 0x2e
+| UCode.DataLoss | 0x2f
+| UCode.Unauthenticated | 0x30
 |===
 
-NOTE: `UUri.authority_name` *MAY* be translated to/from IPv4 (and/or IPv6) Endpoint Option of the *SOME/IP-SD* message, although in `vsomeip` this is not available in the API (e.g. each discovered Endpoint maps to `ServiceID`/`InstanceID`/`Major Version`/`Minor Version`).
+NOTE: Mapping UCodes to Return Codes in the `0x21` - `0x30` range allows uProtocol application level errors to be used in SOME/IP service contracts. If a client does not recognize a specific Return Code, it can still simply handle these errors generically as _E_NOT_OK_. A service sending a SOME/IP _ERROR_ message may also include error details in the payload as suggested by the {autosar-someip}[AUTOSAR SOME/IP Specification, Section 5.2.6.2].
 
-<<eventgroup-entry-mapping>> table below illustrates the mapping of *SOME/IP-SD* Eventgroup Entry types to *uSubscription* messages for the subscribe and unsubscribe flows.
+The SOME/IP _Message Type_ *MUST* be set according to the mapping defined below:
 
-.EventGroup Entry Type Mapping
-[[eventgroup-entry-mapping]]
-[cols="1m,1m,2a", options="header,autowidth"]
+.UCode to SOME/IP Message Type Mapping
+[cols="1m,2m,1m", width="90%",options="header,autowidth"]
 |===
-h| Eventgroup Entry Type h| uSubscription Message h| Additional Details
+| commstatus | non-empty payload present? | SOME/IP Message Type
 
-| `SubscribeEventGroup` | `SubscriptionRequest` | The message is used to subscribe to a topic.
-
-* If `SubscribeAttributes.expire` is not set, `TTL` *MAY* be set to `0xFFFFFF` to indicate that the subscription should remain for the duration of the ignition cycle
-
-NOTE: `vsomeip` has static TTL configuration (for Service Discovery), that applies for all subscriptions. +
-It can't be changed per subscription.
-
-| `SubscribeEventGroupAck` | `SubscriptionResponse` | The message is used to acknowledge a successful subscription request.
-
-* `SubscriptionStatus.code` *SHALL* be set to `OK`
-* `SubscriptionStatus.state` *SHALL* be set to `SUBSCRIBED`
-
-| `SubscribeEventGroupNack` | `SubscriptionResponse` | The message is used to acknowledge a failed subscription request.
-
-* SubscriptionStatus.code *SHALL* be set to the corresponding error code per the <<commstatus-error-mapping>> table
-* SubscriptionStatus.state *SHALL* be set to `UNSUBSCRIBED`
-
-| `StopSubscribeEventGroup` | `UnsubscribeRequest` | The message is used to unsubscribe from a topic.
-
-* `TTL` *SHALL* be set to 0 to indicate that the subscription has terminated.
-NOTE: handled by underlying SOME/IP library.
-
+| UCode.Ok | no | 0x80 (_RESPONSE_)
+| UCode.Ok | yes | 0x80 (_RESPONSE_)
+| != UCode.Ok | no | 0x80 (_RESPONSE_)
+| != UCode.Ok | yes | 0x81 (_ERROR_)
 |===
-
-
-=== uDiscovery Translation
-
-*TODO:* _Pending uDiscovery v3 redesign_
